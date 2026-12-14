@@ -51,26 +51,82 @@ case "$answer" in
 esac
 
 echo
-echo "Крок 1 із 4: додаю RPM Fusion..."
+echo "Крок 1 із 5: додаю RPM Fusion..."
 sudo dnf install \
     "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${FEDORA_VERSION}.noarch.rpm" \
     "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${FEDORA_VERSION}.noarch.rpm"
 
 echo
-echo "Крок 2 із 4: додаю Terra..."
+echo "Крок 2 із 5: додаю Terra..."
 sudo dnf install --nogpgcheck \
     --repofrompath="terra,https://repos.fyralabs.com/terra\$releasever" \
     terra-release
 
 echo
-echo "Крок 3 із 4: замінюю ffmpeg-free на повну версію FFmpeg..."
+echo "Крок 3 із 5: замінюю ffmpeg-free на повну версію FFmpeg..."
 sudo dnf swap ffmpeg-free ffmpeg --allowerasing
 
 echo
-echo "Крок 4 із 4: оновлюю мультимедійні компоненти..."
+echo "Крок 4 із 5: оновлюю мультимедійні компоненти..."
 sudo dnf upgrade @multimedia \
     --setopt="install_weak_deps=False" \
     --exclude=PackageKit-gstreamer-plugin
+
+echo
+echo "Крок 5 із 5: додаю підтримку відеоакселерації (декодування відео на програвання на відеокарті)..."
+GPU_INFO="$(lspci -nn | grep -Ei 'vga|3d controller|display controller' || true)"
+
+has_gpu() {
+    grep -qiE "$1" <<<"$GPU_INFO"
+}
+
+pkg_installed() {
+    rpm -q "$1" >/dev/null 2>&1
+}
+
+install_intel_va() {
+    echo "  • Intel: intel-media-driver (iHD, Broadwell+) і libva-utils"
+    sudo dnf install intel-media-driver libva-utils
+}
+
+install_amd_va() {
+    echo "  • AMD: mesa-*-freeworld (VA-API/VDPAU з H.264/HEVC)"
+    if ! pkg_installed mesa-va-drivers-freeworld; then
+        sudo dnf swap mesa-va-drivers mesa-va-drivers-freeworld
+    fi
+    if ! pkg_installed mesa-vdpau-drivers-freeworld; then
+        sudo dnf swap mesa-vdpau-drivers mesa-vdpau-drivers-freeworld
+    fi
+    sudo dnf install libva-utils
+}
+
+install_nvidia() {
+    echo "  • NVIDIA: akmod-nvidia (RPM Fusion Nonfree), CUDA, libva-nvidia-driver"
+    sudo dnf install akmod-nvidia xorg-x11-drv-nvidia-cuda libva-nvidia-driver libva-utils
+    NVIDIA_INSTALLED=1
+}
+
+echo
+echo "Крок 5 із 5: драйвери GPU..."
+NVIDIA_INSTALLED=0
+
+if has_gpu 'intel'; then install_intel_va; fi
+if has_gpu 'amd|ati|radeon'; then install_amd_va; fi
+if has_gpu 'nvidia'; then install_nvidia; fi
+
+if [[ -z "$GPU_INFO" ]]; then
+    echo "lspci не виявив GPU. Драйвери не встановлено."
+fi
+
+if [[ "$NVIDIA_INSTALLED" -eq 1 ]]; then
+    echo
+    echo "NVIDIA: akmod збирає модуль ядра у фоні (може тривати кілька хвилин)."
+    echo "Якщо ввімкнено Secure Boot, потрібно підписати модуль через MOK."
+    echo "Перевірка: mokutil --sb-state; після перезавантаження — modinfo -F version nvidia."
+fi
+
+echo
+echo "Після перезавантаження перевір VA-API: vainfo"
 
 echo
 echo "Якщо DNF повідомив про помилку, не запускай скрипт повторно навмання — збережи текст помилки."
