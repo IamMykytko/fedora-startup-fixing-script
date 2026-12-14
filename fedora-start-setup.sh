@@ -59,15 +59,20 @@ sudo dnf install \
 echo
 echo "Крок 2 із 5: перевіряю репозиторій Terra..."
 
-if grep -RqsE '^[[:space:]]*\[terra\][[:space:]]*$' /etc/yum.repos.d; then
-    echo "Репозиторій Terra вже є — пропускаю цей крок."
+if ! repo_list="$(sudo dnf repolist --all 2>&1)"; then
+    echo "Не вдалося перевірити репозиторії DNF:"
+    printf '%s\n' "$repo_list"
+    exit 1
+fi
+
+if awk '$1 == "terra" { found = 1 } END { exit !found }' <<< "$repo_list"; then
+    echo "Terra вже налаштований — пропускаю додавання."
 else
     echo "Додаю Terra..."
     sudo dnf install --nogpgcheck \
-        --repofrompath="terra,https://repos.fyralabs.com/terra\$releasever" \
+        --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
         terra-release
 fi
-
 
 echo
 echo "Крок 3 із 5: замінюю ffmpeg-free на повну версію FFmpeg..."
