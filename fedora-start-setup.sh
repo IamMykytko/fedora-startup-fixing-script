@@ -106,8 +106,6 @@ install_nvidia() {
     NVIDIA_INSTALLED=1
 }
 
-echo
-echo "Крок 5 із 5: драйвери GPU..."
 NVIDIA_INSTALLED=0
 
 if has_gpu 'intel'; then install_intel_va; fi
