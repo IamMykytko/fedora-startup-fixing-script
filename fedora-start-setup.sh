@@ -53,7 +53,7 @@ esac
 
 echo
 echo "Крок 1 із 5: додаю RPM Fusion..."
-sudo dnf install \
+sudo dnf install -y \
     "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${FEDORA_VERSION}.noarch.rpm" \
     "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${FEDORA_VERSION}.noarch.rpm"
 
@@ -70,18 +70,18 @@ if awk '$1 == "terra" { found = 1 } END { exit !found }' <<< "$repo_list"; then
     echo "Terra вже налаштований — пропускаю додавання."
 else
     echo "Додаю Terra..."
-    sudo dnf install --nogpgcheck \
+    sudo dnf install -y --nogpgcheck \
         --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
         terra-release
 fi
 
 echo
 echo "Крок 3 із 5: замінюю ffmpeg-free на повну версію FFmpeg..."
-sudo dnf swap ffmpeg-free ffmpeg --allowerasing
+sudo dnf install -y --refresh ffmpeg
 
 echo
 echo "Крок 4 із 5: оновлюю мультимедійні компоненти..."
-sudo dnf upgrade @multimedia \
+sudo dnf upgrade -y @multimedia \
     --setopt="install_weak_deps=False" \
     --exclude=PackageKit-gstreamer-plugin
 
@@ -99,23 +99,23 @@ pkg_installed() {
 
 install_intel_va() {
     echo "  • Intel: intel-media-driver (iHD, Broadwell+) і libva-utils"
-    sudo dnf install intel-media-driver libva-utils
+    sudo dnf install -y intel-media-driver libva-utils
 }
 
 install_amd_va() {
     echo "  • AMD: mesa-*-freeworld (VA-API/VDPAU з H.264/HEVC)"
     if ! pkg_installed mesa-va-drivers-freeworld; then
-        sudo dnf swap mesa-va-drivers mesa-va-drivers-freeworld
+        sudo dnf -y --refresh \
+        --enablerepo=rpmfusion-free \
+        --enablerepo=rpmfusion-free-updates \
+        install mesa-va-drivers-freeworld
     fi
-    if ! pkg_installed mesa-vdpau-drivers-freeworld; then
-        sudo dnf swap mesa-vdpau-drivers mesa-vdpau-drivers-freeworld
-    fi
-    sudo dnf install libva-utils
+    sudo dnf install -y libva-utils
 }
 
 install_nvidia() {
     echo "  • NVIDIA: akmod-nvidia (RPM Fusion Nonfree), CUDA, libva-nvidia-driver"
-    sudo dnf install akmod-nvidia xorg-x11-drv-nvidia-cuda libva-nvidia-driver libva-utils
+    sudo dnf install -y akmod-nvidia xorg-x11-drv-nvidia-cuda libva-nvidia-driver libva-utils
     NVIDIA_INSTALLED=1
 }
 
