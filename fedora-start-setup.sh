@@ -57,10 +57,17 @@ sudo dnf install \
     "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${FEDORA_VERSION}.noarch.rpm"
 
 echo
-echo "Крок 2 із 5: додаю Terra..."
-sudo dnf install --nogpgcheck \
-    --repofrompath="terra,https://repos.fyralabs.com/terra\$releasever" \
-    terra-release
+echo "Крок 2 із 5: перевіряю репозиторій Terra..."
+
+if grep -RqsE '^[[:space:]]*\[terra\][[:space:]]*$' /etc/yum.repos.d; then
+    echo "Репозиторій Terra вже є — пропускаю цей крок."
+else
+    echo "Додаю Terra..."
+    sudo dnf install --nogpgcheck \
+        --repofrompath="terra,https://repos.fyralabs.com/terra\$releasever" \
+        terra-release
+fi
+
 
 echo
 echo "Крок 3 із 5: замінюю ffmpeg-free на повну версію FFmpeg..."
