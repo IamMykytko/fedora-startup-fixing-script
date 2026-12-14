@@ -6,7 +6,7 @@ set -Eeuo pipefail
 
 if [[ $EUID -eq 0 ]]; then
     echo "Не запускай цей файл через sudo."
-    echo "Запусти його звичайним користувачем — sudo буде запитано за потреби."
+    echo "Запусти його звичайним користувачем — скрипт сам запросить пароль sudo."
     exit 1
 fi
 
@@ -45,11 +45,18 @@ echo "  • встановлено повну версію FFmpeg і мульт�
 echo "  • додано відеоакселерацію та встановлення необхідних драйверів для вашої відеокарти для декодування кодеків."
 echo
 echo "Не вимикай комп'ютер під час встановлення. DNF попросить підтвердити зміни."
+echo "Транзакції DNF підтверджуватимуться автоматично."
+echo "Після підтвердження запуску скрипт може попросити пароль sudo."
 read -r -p "Продовжити? [y/N] " answer
 case "$answer" in
     y|Y|так|Так|ТАК) ;;
     *) echo "Скасовано."; exit 0 ;;
 esac
+
+if ! sudo -v; then
+    echo "Не вдалося отримати права адміністратора."
+    exit 1
+fi
 
 echo
 echo "Крок 1 із 5: додаю RPM Fusion..."
@@ -77,16 +84,21 @@ fi
 
 echo
 echo "Крок 3 із 5: замінюю ffmpeg-free на повну версію FFmpeg..."
-sudo dnf install -y --refresh ffmpeg
+sudo dnf -y --refresh swap ffmpeg-free ffmpeg --allowerasing
 
 echo
 echo "Крок 4 із 5: оновлюю мультимедійні компоненти..."
-sudo dnf upgrade -y @multimedia \
+sudo dnf install -y @multimedia \
     --setopt="install_weak_deps=False" \
     --exclude=PackageKit-gstreamer-plugin
 
 echo
 echo "Крок 5 із 5: додаю підтримку відеоакселерації (декодування відео під час програвання на відеокарті)..."
+if ! command -v lspci >/dev/null 2>&1; then
+    echo "lspci не знайдено — встановлюю pciutils..."
+    sudo dnf install -y pciutils
+fi
+
 GPU_INFO="$(lspci -nn | grep -Ei 'vga|3d controller|display controller' || true)"
 
 has_gpu() {
@@ -103,12 +115,19 @@ install_intel_va() {
 }
 
 install_amd_va() {
-    echo "  • AMD: mesa-*-freeworld (VA-API/VDPAU з H.264/HEVC)"
+    echo "  • AMD: mesa-va-drivers-freeworld (VA-API)"
     if ! pkg_installed mesa-va-drivers-freeworld; then
+        if (( FEDORA_VERSION >= 44 )); then
         sudo dnf -y --refresh \
-        --enablerepo=rpmfusion-free \
-        --enablerepo=rpmfusion-free-updates \
-        install mesa-va-drivers-freeworld
+            --enablerepo=rpmfusion-free \
+            --enablerepo=rpmfusion-free-updates \
+            install mesa-va-drivers-freeworld
+        else
+        sudo dnf -y --refresh \
+            --enablerepo=rpmfusion-free \
+            --enablerepo=rpmfusion-free-updates \
+            swap mesa-va-drivers mesa-va-drivers-freeworld
+        fi
     fi
     sudo dnf install -y libva-utils
 }
